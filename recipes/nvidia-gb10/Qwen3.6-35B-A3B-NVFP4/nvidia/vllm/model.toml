@@ -1,0 +1,35 @@
+# Source: https://github.com/anomalyco/models.dev/blob/68ee67d81de777961b4610ceaf61339dec577e04/models/alibaba/qwen3.6-35b-a3b.toml
+schema = 2
+base_model = "alibaba/qwen3.6-35b-a3b"
+name = "Qwen3.6 35B-A3B"
+description = "Open multimodal Qwen MoE for local agents that need vision, audio, and code"
+family = "qwen"
+open_weights = true
+release_date = "2026-05-29"
+license = "apache-2.0"
+
+[modalities]
+input = ["text", "image/bmp", "image/jpeg", "image/png", "image/tiff", "image/webp", "image/heic", "video/mp4", "video/x-msvideo", "video/x-matroska", "video/quicktime", "video/x-flv", "video/x-ms-wmv"]
+output = ["text"]
+
+[cost]
+text.input.price = 0
+text.input.cache = { read = 0, write = 0 }
+text.output.price = 0
+image.input.price = 0
+image.input.cache = { read = 0, write = 0 }
+video.input.price = 0
+video.input.cache = { read = 0, write = 0 }
+
+[capabilities]
+tools = { supported = true }
+reasoning = { supported = true }
+structured_output = true
+temperature = true
+top_p = true
+top_k = true
+
+[[weights]]
+label = "Hugging Face"
+url = "https://huggingface.co/nvidia/Qwen3.6-35B-A3B-NVFP4"
+quantization = "nvfp4"

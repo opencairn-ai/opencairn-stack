@@ -1,0 +1,10 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: default-email
+    receivers:
+      - uid: default-email-address
+        type: email
+        settings:
+          addresses: $__env{ALERT_TO_EMAIL_ADDRESSES}

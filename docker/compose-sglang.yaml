@@ -1,0 +1,28 @@
+services:
+  model-server:
+    image: lmsysorg/sglang:v0.5.21
+    shm_size: 32gb
+    ulimits:
+      memlock: -1
+    environment:
+      SGLANG_TRACE_ASYNC: 1
+      OTEL_EXPORTER_OTLP_INSECURE: ${OTEL_EXPORTER_OTLP_INSECURE:?}
+      OTEL_SERVICE_NAME: model-server
+    entrypoint:
+      - sglang
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - ${MODEL_SERVER_PORT:?}
+      - --api-key
+      - ${MODEL_SERVER_API_KEY:?}
+      - --admin-api-key
+      - ${MODEL_SERVER_API_KEY:?}
+      - --enable-metrics
+      - --enable-mfu-metrics
+      - --enable-trace
+      - --otlp-traces-endpoint
+      - observability-stack:${OTEL_OTLP_GRPC_PORT:?}
+      - --config
+      - /etc/model-server/config.yaml

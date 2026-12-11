@@ -1,0 +1,14 @@
+services:
+  model-server:
+    image: lmsysorg/sglang:dev-qwen38-next-local
+    runtime: nvidia
+    command:
+      ## These arguments must go in model-server-config.yaml. A bug in SGLang dev-qwen38-next-local prevents this:
+      ##   Error: --model-path is required. Please provide the path to the model.
+      - --model-path
+      - nvidia/Qwen3.8-Flash-Next-NVFP4
+      ##   ValueError: Unsupported config option 'mamba_radix_cache_strategy' with action 'DeprecatedAliasStoreAction'
+      - --mamba-radix-cache-strategy
+      - extra_buffer_lazy
+      ##   ValueError: Unsupported config option 'ple_offload_embedding' with action 'BooleanOptionalAction'
+      - --ple-offload-embedding

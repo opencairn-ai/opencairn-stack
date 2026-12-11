@@ -1,0 +1,1306 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "collapsed": false,
+      "description": "Shows current readings even when you select a historical range.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 15,
+      "title": "Live Monitoring",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Checks every service listed in Status.  \n**Unhealthy:** A check fails, the list is empty, or health data is unavailable.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "id": 1,
+      "options": {
+        "afterRender": "const link = context.element.querySelector('a');\nconst uid = context.grafana.replaceVariables('${DS_PROMETHEUS:raw}');\nconst inventory = `api/datasources/uid/${encodeURIComponent(uid)}/resources/api/v1/label/service_name/values`;\nconst lifetime = new AbortController();\nconst docker = 'container_state_health_status{compose_service!=\"\",container_state_health_state=\"healthy\"}';\nconst scrape = 'up{service_name!=\"\"}';\nconst expr = `min by (service_name) (\n  label_replace((${docker} == bool 1) * present_over_time(${docker}[20s]), \"service_name\", \"$1\", \"compose_service\", \"(.+)\")\n  or ((${scrape} == bool 1) * present_over_time(${scrape}[45s]))\n)`;\nconst query = { refId: 'A', datasource: { type: 'prometheus', uid }, expr, instant: true, range: false, format: 'time_series' };\nconst body = JSON.stringify({ from: 'now-1m', to: 'now', queries: [query] });\n\nfunction show(healthy) {\n  link.dataset.healthy = String(healthy);\n  link.textContent = healthy ? 'Healthy' : 'Unhealthy';\n}\n\nasync function read(path, signal, options) {\n  const response = await fetch(path, { ...options, signal, cache: 'no-store' });\n  if (!response.ok) throw new Error(response.statusText);\n  return response.json();\n}\n\nasync function refresh() {\n  const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(4500)]);\n  try {\n    const range = new URLSearchParams({ start: '1970-01-01T05:00:00Z', end: new Date().toISOString() });\n    const [services, health] = await Promise.all([\n      read(`${inventory}?${range}`, signal),\n      read('api/ds/query', signal, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),\n    ]);\n    const result = health.results.A;\n    if (services.status !== 'success') throw new Error(services.error);\n    if (result.error) throw new Error(result.error);\n    const healthy = new Set((result.frames ?? [])\n      .filter(frame => frame.data.values[1]?.[0] === 1)\n      .map(frame => frame.schema.fields[1].labels.service_name));\n    if (!lifetime.signal.aborted) show(services.data.length > 0 && services.data.every(name => healthy.has(name)));\n  } catch {\n    if (!lifetime.signal.aborted) show(false);\n  }\n}\n\nif (link.dataset.datasource !== uid) {\n  link.dataset.datasource = uid;\n  show(false);\n}\nrefresh();\nconst timer = setInterval(refresh, 5000);\nreturn () => {\n  clearInterval(timer);\n  lifetime.abort();\n};",
+        "defaultContent": "[Unhealthy](d/opencairn_status/status?var-DS_PROMETHEUS={{variableValue \"${DS_PROMETHEUS:percentencode}\"}} \"Open Status\")",
+        "styles": "> div:has(> p), p {\n  display: flex;\n  flex: 1;\n  margin: 0;\n  padding: 0;\n}\np a {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  justify-content: center;\n  gap: 0.5em;\n  border-radius: 4px;\n  background: ${theme.colors.error.transparent};\n  color: ${theme.colors.error.text};\n  font-size: 1.375rem;\n  font-weight: 600;\n}\np a[data-healthy=\"true\"] {\n  background: ${theme.colors.success.transparent};\n  color: ${theme.colors.success.text};\n}\np a::before {\n  content: '';\n  width: 0.6em;\n  height: 0.6em;\n  border-radius: 50%;\n  background: currentColor;\n}\np a:hover, p a:focus-visible { text-decoration: underline; }"
+      },
+      "pluginVersion": "6.3.1",
+      "targets": [
+        {
+          "hide": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Stack Health",
+      "type": "marcusolsson-dynamictext-panel"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "**Rate:** Estimated gateway completions across all models in the last 60 s. Updates every second.  \n**Streams:** Count when they close.  \n**15-day peak:** Sampled every 55 s. History refreshes every 5 min. With history available, new live highs appear immediately.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "id": 24,
+      "options": {
+        "afterRender": "let active = true;\nimport(new URL('public/cairn/rate-gauge.js?v=1', document.baseURI))\n  .then(({ mountRequestRate }) => {\n    if (active) this.stopGauge = mountRequestRate(context, this);\n  })\n  .catch(error => {\n    if (active) context.grafana.notifyError(['Could not start the inference request rate gauge', String(error)]);\n  });\nreturn () => {\n  active = false;\n  this.stopGauge?.();\n};",
+        "defaultContent": "No data",
+        "styles": "> div:has(> p) { display: flex; flex: 1; min-width: 0; }\np { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem; margin: 0; padding: 0 0.5rem; }\np small { color: ${theme.colors.text.secondary}; }\np svg { grid-area: dial; width: min(100%, 9rem); height: auto; }\np svg path { fill: none; stroke-width: 11; }\np svg .track { stroke: ${theme.colors.border.strong}; }\np svg .fill { stroke: ${theme.colors.primary.main}; }\np svg text { fill: currentColor; text-anchor: middle; font-variant-numeric: tabular-nums; }\np svg .reading { font-size: 22px; font-weight: 600; }\np svg .unit { font-size: 14px; fill: ${theme.colors.text.secondary}; }"
+      },
+      "pluginVersion": "6.3.1",
+      "targets": [
+        {
+          "hide": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Inference request rate",
+      "type": "marcusolsson-dynamictext-panel"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "**Rate:** Input and output tokens per second for the selected model, measured between the last two samples (~5 s apart). Updates every second.  \n**Peak:** Highest rate in the last 15 days. New live highs appear immediately; history refreshes every 5 min.  \n**Scale:** 0 to max(100, rate, peak) tok/s.",
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "id": 23,
+      "options": {
+        "afterRender": "let active = true;\nimport(new URL('public/cairn/rate-gauge.js?v=1', document.baseURI))\n  .then(({ mountTokenRate }) => {\n    if (active) this.stopGauge = mountTokenRate(context, this);\n  })\n  .catch(error => {\n    if (active) context.grafana.notifyError(['Could not start the model token rate gauge', String(error)]);\n  });\nreturn () => {\n  active = false;\n  this.stopGauge?.();\n};",
+        "defaultContent": "No data",
+        "styles": "> div:has(> p) { display: flex; flex: 1; min-width: 0; container-type: inline-size; }\np { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 0.375rem 1rem; margin: 0; padding: 0 0.5rem; }\n.token-gauge { display: grid; grid-template-areas: 'label' 'dial' 'peak'; justify-items: center; align-items: center; gap: 0.125rem; min-width: 0; }\n.token-gauge b { grid-area: label; }\n.token-gauge small { grid-area: peak; color: ${theme.colors.text.secondary}; }\n.token-dial { grid-area: dial; width: min(100%, 9rem); height: auto; }\n.token-dial path { fill: none; stroke-width: 11; }\n.token-dial .track { stroke: ${theme.colors.border.strong}; }\n.token-dial .fill { stroke: ${theme.colors.primary.main}; }\n.token-dial text { fill: currentColor; text-anchor: middle; font-variant-numeric: tabular-nums; }\n.token-dial .reading { font-size: 22px; font-weight: 600; }\n.token-dial .unit { font-size: 14px; fill: ${theme.colors.text.secondary}; }\n@container (max-width: 22rem) {\n  p { grid-template-columns: 1fr; }\n  .token-gauge { grid-template-areas: 'dial label' 'dial peak'; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); justify-items: start; column-gap: 0.5rem; }\n  .token-gauge b { align-self: end; }\n  .token-gauge small { align-self: start; }\n}"
+      },
+      "pluginVersion": "6.3.1",
+      "targets": [
+        {
+          "hide": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Model token rate",
+      "type": "marcusolsson-dynamictext-panel"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "id": 19,
+      "title": "Model Access",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Estimated gateway completions across all models in the selected time range.  \n**Successful:** HTTP 2xx. **Failed:** HTTP 4xx or 5xx. Streams count when they close.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "id": 20,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "Open the Model Gateway (${model_gateway_health:raw})",
+          "url": "/../"
+        }
+      ],
+      "options": {
+        "content": "**Estimated inference request count**\n\n{{#if data.[0].Total includeZero=true}}\n- Total  \n  **{{data.[0].Total}}**\n- Successful  \n  **{{data.[0].Successful}}**\n- Failed  \n  **{{data.[0].Failed}}**\n{{else}}\nNo data\n{{/if}}\n\n*{{variableValue \"${model_gateway_health:text}\"}} {{variableValue \"${model_gateway_health:raw}\"}}* **[Metrics](d/opencairn_metrics/metrics?{{variableValue \"$__url_time_range\"}}&var-model_name={{variableValue \"${model_name:percentencode}\"}}&var-DS_PROMETHEUS={{variableValue \"${DS_PROMETHEUS:percentencode}\"}}) | [Logs](d/opencairn_logs/logs?var-service=model-gateway&{{variableValue \"$__url_time_range\"}}) | [Traces](d/opencairn_traces/traces?{{variableValue \"$__url_time_range\"}})**",
+        "defaultContent": "**Estimated inference request count**\n\nNo data\n\n*{{variableValue \"${model_gateway_health:text}\"}} {{variableValue \"${model_gateway_health:raw}\"}}* **[Metrics](d/opencairn_metrics/metrics?{{variableValue \"$__url_time_range\"}}&var-model_name={{variableValue \"${model_name:percentencode}\"}}&var-DS_PROMETHEUS={{variableValue \"${DS_PROMETHEUS:percentencode}\"}}) | [Logs](d/opencairn_logs/logs?var-service=model-gateway&{{variableValue \"$__url_time_range\"}}) | [Traces](d/opencairn_traces/traces?{{variableValue \"$__url_time_range\"}})**",
+        "renderMode": "allRows",
+        "styles": "container-type: inline-size;\n> div:has(> p) {\n  display: flex;\n  flex-direction: column;\n  justify-content: space-between;\n  min-height: 100%;\n  text-align: center;\n}\np, ul { margin: 0; }\nul {\n  display: flex;\n  flex-wrap: wrap;\n  column-gap: 6px;\n  padding: 0;\n  list-style: none;\n}\nul li {\n  flex: 1 0 0;\n  margin: 0;\n  white-space: nowrap;\n  font-size: 12px;\n  line-height: 1.2;\n}\nli strong {\n  font-size: clamp(14px, 6cqw, 24px);\n  font-variant-numeric: tabular-nums;\n}\np:last-child {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: space-between;\n  align-items: center;\n  gap: 2px 8px;\n  padding-top: 4px;\n  border-top: 1px solid ${theme.colors.border.weak};\n  font-size: clamp(12px, 4cqw, 14px);\n}\np:last-child em { font-style: normal; }\np:last-child strong { font-weight: normal; }"
+      },
+      "pluginVersion": "6.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(gateway_requests_total{job=\"model-gateway\",api_version=\"v1\",method=\"POST\",endpoint=~\"${inference_endpoints:raw}\",status=~\"2..\"}[${__range_ms}ms])))\nor 0 * max(sum_over_time(up{job=\"model-gateway\"}[${__range_ms}ms]) >= 2)",
+          "instant": true,
+          "legendFormat": "Successful",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(gateway_requests_total{job=\"model-gateway\",api_version=\"v1\",method=\"POST\",endpoint=~\"${inference_endpoints:raw}\",status=~\"[45]..\"}[${__range_ms}ms])))\nor 0 * max(sum_over_time(up{job=\"model-gateway\"}[${__range_ms}ms]) >= 2)",
+          "instant": true,
+          "legendFormat": "Failed",
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "title": "Model Gateway",
+      "transformations": [
+        {
+          "id": "seriesToRows",
+          "options": {}
+        },
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "Time",
+                "handlerKey": "__ignore"
+              },
+              {
+                "fieldName": "Metric",
+                "handlerKey": "field.name"
+              }
+            ]
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Total",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Successful"
+                }
+              },
+              "operator": "+",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Failed"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "type": "marcusolsson-dynamictext-panel"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Token counts are estimated from the selected model’s counters.  \nTokens before the first sample in the selected range may be missed.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "id": 22,
+      "options": {
+        "content": "**Estimated token count**\n\n{{#if data.[0].Total includeZero=true}}\n- Total  \n  **{{data.[0].Total}}**\n- Input  \n  **{{data.[0].Input}}**\n- Output  \n  **{{data.[0].Output}}**\n{{else}}\nNo data\n{{/if}}\n\n*{{variableValue \"${model_server_health:text}\"}} {{variableValue \"${model_server_health:raw}\"}}* **[Metrics](d/opencairn_metrics/metrics?{{variableValue \"$__url_time_range\"}}&var-model_name={{variableValue \"${model_name:percentencode}\"}}&var-DS_PROMETHEUS={{variableValue \"${DS_PROMETHEUS:percentencode}\"}}) | [Logs](d/opencairn_logs/logs?var-service=model-server&{{variableValue \"$__url_time_range\"}}) | [Traces](d/opencairn_traces/traces?{{variableValue \"$__url_time_range\"}})**",
+        "defaultContent": "**Estimated token count**\n\nNo data\n\n*{{variableValue \"${model_server_health:text}\"}} {{variableValue \"${model_server_health:raw}\"}}* **[Metrics](d/opencairn_metrics/metrics?{{variableValue \"$__url_time_range\"}}&var-model_name={{variableValue \"${model_name:percentencode}\"}}&var-DS_PROMETHEUS={{variableValue \"${DS_PROMETHEUS:percentencode}\"}}) | [Logs](d/opencairn_logs/logs?var-service=model-server&{{variableValue \"$__url_time_range\"}}) | [Traces](d/opencairn_traces/traces?{{variableValue \"$__url_time_range\"}})**",
+        "renderMode": "allRows",
+        "styles": "container-type: inline-size;\n> div:has(> p) {\n  display: flex;\n  flex-direction: column;\n  justify-content: space-between;\n  min-height: 100%;\n  text-align: center;\n}\np, ul { margin: 0; }\nul {\n  display: flex;\n  flex-wrap: wrap;\n  column-gap: 6px;\n  padding: 0;\n  list-style: none;\n}\nul li {\n  flex: 1 0 0;\n  margin: 0;\n  white-space: nowrap;\n  font-size: 12px;\n  line-height: 1.2;\n}\nli strong {\n  font-size: clamp(14px, 6cqw, 24px);\n  font-variant-numeric: tabular-nums;\n}\np:last-child {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: space-between;\n  align-items: center;\n  gap: 2px 8px;\n  padding-top: 4px;\n  border-top: 1px solid ${theme.colors.border.weak};\n  font-size: clamp(12px, 4cqw, 14px);\n}\np:last-child em { font-style: normal; }\np:last-child strong { font-weight: normal; }"
+      },
+      "pluginVersion": "6.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(gen_ai_client_inference_usage_input_tokens_total{job=\"model-server\",model_name=\"$model_name\"}[${__range_ms}ms])))",
+          "instant": true,
+          "legendFormat": "Input",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(gen_ai_client_inference_usage_output_tokens_total{job=\"model-server\",model_name=\"$model_name\"}[${__range_ms}ms])))",
+          "instant": true,
+          "legendFormat": "Output",
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "title": "Model Server",
+      "transformations": [
+        {
+          "id": "seriesToRows",
+          "options": {}
+        },
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "Time",
+                "handlerKey": "__ignore"
+              },
+              {
+                "fieldName": "Metric",
+                "handlerKey": "field.name"
+              }
+            ]
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Total",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Input"
+                }
+              },
+              "operator": "+",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Output"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "type": "marcusolsson-dynamictext-panel"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "id": 17,
+      "title": "Hardware",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Percentage of time in each CPU state, averaged across logical CPUs.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 40,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "percent"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy Iowait"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#890F02",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Idle"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#052B51",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy System"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#EAB839",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy User"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#0A437C",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy Other"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#6D1F62",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "id": 2,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "Node Exporter Dashboard",
+          "url": "d/rYdddlPWk/node-exporter-full?${__url_time_range}&var-ds_prometheus=${DS_PROMETHEUS:percentencode}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "width": 250
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "exemplar": false,
+          "expr": "avg(rate(node_cpu_seconds_total{job=\"node-exporter\", mode=\"system\"}[$__rate_interval]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "Busy System",
+          "range": true,
+          "refId": "A",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "avg(rate(node_cpu_seconds_total{job=\"node-exporter\", mode=\"user\"}[$__rate_interval]))",
+          "format": "time_series",
+          "legendFormat": "Busy User",
+          "range": true,
+          "refId": "B",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "avg(rate(node_cpu_seconds_total{job=\"node-exporter\", mode=\"iowait\"}[$__rate_interval]))",
+          "format": "time_series",
+          "legendFormat": "Busy Iowait",
+          "range": true,
+          "refId": "C",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "avg(sum without(mode) (rate(node_cpu_seconds_total{job=\"node-exporter\", mode=~\".*irq\"}[$__rate_interval])))",
+          "format": "time_series",
+          "legendFormat": "Busy IRQs",
+          "range": true,
+          "refId": "D",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "avg(sum without(mode) (rate(node_cpu_seconds_total{job=\"node-exporter\", mode!=\"idle\", mode!=\"user\", mode!=\"system\", mode!=\"iowait\", mode!=\"irq\", mode!=\"softirq\"}[$__rate_interval])))",
+          "format": "time_series",
+          "legendFormat": "Busy Other",
+          "range": true,
+          "refId": "E",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "avg(rate(node_cpu_seconds_total{job=\"node-exporter\", mode=\"idle\"}[$__rate_interval]))",
+          "format": "time_series",
+          "legendFormat": "Idle",
+          "range": true,
+          "refId": "F",
+          "step": 240
+        }
+      ],
+      "title": "CPU",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "**Used RAM** excludes cache and buffers.  \nThe stack includes swap; the **Total** line shows RAM only.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 40,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "bytes"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Swap used"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#BF1B00",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#E0F9D7",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "group": false,
+                  "mode": "normal"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cache + Buffer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#052B51",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Free"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#7EB26D",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "id": 3,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "Node Exporter Dashboard",
+          "url": "d/rYdddlPWk/node-exporter-full?${__url_time_range}&var-ds_prometheus=${DS_PROMETHEUS:percentencode}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "width": 350
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "node_memory_MemTotal_bytes{job=\"node-exporter\"}",
+          "format": "time_series",
+          "legendFormat": "Total",
+          "range": true,
+          "refId": "A",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "node_memory_MemTotal_bytes{job=\"node-exporter\"} - node_memory_MemFree_bytes{job=\"node-exporter\"} - (node_memory_Cached_bytes{job=\"node-exporter\"} + node_memory_Buffers_bytes{job=\"node-exporter\"} + node_memory_SReclaimable_bytes{job=\"node-exporter\"})",
+          "format": "time_series",
+          "legendFormat": "Used",
+          "range": true,
+          "refId": "B",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "node_memory_Cached_bytes{job=\"node-exporter\"} + node_memory_Buffers_bytes{job=\"node-exporter\"} + node_memory_SReclaimable_bytes{job=\"node-exporter\"}",
+          "format": "time_series",
+          "legendFormat": "Cache + Buffer",
+          "range": true,
+          "refId": "C",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "builder",
+          "expr": "node_memory_MemFree_bytes{job=\"node-exporter\"}",
+          "format": "time_series",
+          "legendFormat": "Free",
+          "range": true,
+          "refId": "D",
+          "step": 240
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "(node_memory_SwapTotal_bytes{job=\"node-exporter\"} - node_memory_SwapFree_bytes{job=\"node-exporter\"})",
+          "format": "time_series",
+          "legendFormat": "Swap used",
+          "range": true,
+          "refId": "E",
+          "step": 240
+        }
+      ],
+      "title": "Memory",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "max": 100,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "percent"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 22
+      },
+      "id": 4,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "DCGM Exporter Dashboard",
+          "url": "d/Oxed_c6Wz/nvidia-dcgm-exporter-dashboard?${__url_time_range}&var-datasource=${DS_PROMETHEUS:percentencode}"
+        }
+      ],
+      "options": {
+        "dataLinks": [],
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "DCGM_FI_DEV_GPU_UTIL",
+          "interval": "",
+          "legendFormat": "GPU {{gpu}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "GPU Utilization",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "percentunit"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 22
+      },
+      "id": 5,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "DCGM Exporter Dashboard",
+          "url": "d/Oxed_c6Wz/nvidia-dcgm-exporter-dashboard?${__url_time_range}&var-datasource=${DS_PROMETHEUS:percentencode}"
+        }
+      ],
+      "options": {
+        "dataLinks": [],
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "DCGM_FI_PROF_PIPE_TENSOR_ACTIVE",
+          "interval": "",
+          "legendFormat": "GPU {{gpu}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Tensor Core Utilization",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "mbytes"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 22
+      },
+      "id": 6,
+      "links": [
+        {
+          "targetBlank": true,
+          "title": "DCGM Exporter Dashboard",
+          "url": "d/Oxed_c6Wz/nvidia-dcgm-exporter-dashboard?${__url_time_range}&var-datasource=${DS_PROMETHEUS:percentencode}"
+        }
+      ],
+      "options": {
+        "dataLinks": [],
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "DCGM_FI_DEV_FB_USED",
+          "interval": "",
+          "legendFormat": "GPU {{gpu}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "GPU Framebuffer Mem Used",
+      "type": "timeseries"
+    }
+  ],
+  "preload": false,
+  "refresh": "auto",
+  "schemaVersion": 42,
+  "tags": [
+    "Cairn"
+  ],
+  "templating": {
+    "list": [
+      {
+        "allowCustomValue": true,
+        "current": {
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Datasource",
+        "multi": false,
+        "name": "DS_PROMETHEUS",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "hide": 2,
+        "name": "inference_endpoints",
+        "query": "/(chat/completions|playground/chat/completions|messages|responses|decisions|systemone|embeddings|rerank|moderations|images/(generations|edits)|audio/(speech|transcriptions))",
+        "skipUrlSync": true,
+        "type": "constant"
+      },
+      {
+        "allowCustomValue": true,
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "label_values(model_name)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Model name",
+        "multi": false,
+        "name": "model_name",
+        "options": [],
+        "query": {
+          "qryType": 1,
+          "query": "label_values(model_name)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": "⚪",
+          "value": "Unknown"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "query_result(label_replace(label_replace(label_replace(count_values(\"status\", min(last_over_time(container_state_health_status{compose_service=\"model-gateway\", container_state_health_state=\"healthy\"}[20s]) or last_over_time(up{service_name=\"model-gateway\"}[45s])) or vector(-1)), \"status\", \"🟢 Healthy\", \"status\", \"1\"), \"status\", \"🔴 Unhealthy\", \"status\", \"0\"), \"status\", \"⚪ Unknown\", \"status\", \"-1\"))",
+        "hide": 2,
+        "includeAll": false,
+        "label": "Model Gateway health",
+        "multi": false,
+        "name": "model_gateway_health",
+        "options": [],
+        "query": {
+          "qryType": 3,
+          "query": "query_result(label_replace(label_replace(label_replace(count_values(\"status\", min(last_over_time(container_state_health_status{compose_service=\"model-gateway\", container_state_health_state=\"healthy\"}[20s]) or last_over_time(up{service_name=\"model-gateway\"}[45s])) or vector(-1)), \"status\", \"🟢 Healthy\", \"status\", \"1\"), \"status\", \"🔴 Unhealthy\", \"status\", \"0\"), \"status\", \"⚪ Unknown\", \"status\", \"-1\"))",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/status=\"(?<text>\\S+) (?<value>[^\"]+)\"/",
+        "regexApplyTo": "value",
+        "skipUrlSync": true,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": "⚪",
+          "value": "Unknown"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "query_result(label_replace(label_replace(label_replace(count_values(\"status\", min(last_over_time(container_state_health_status{compose_service=\"model-server\", container_state_health_state=\"healthy\"}[20s]) or last_over_time(up{service_name=\"model-server\"}[45s])) or vector(-1)), \"status\", \"🟢 Healthy\", \"status\", \"1\"), \"status\", \"🔴 Unhealthy\", \"status\", \"0\"), \"status\", \"⚪ Unknown\", \"status\", \"-1\"))",
+        "hide": 2,
+        "includeAll": false,
+        "label": "Model Server health",
+        "multi": false,
+        "name": "model_server_health",
+        "options": [],
+        "query": {
+          "qryType": 3,
+          "query": "query_result(label_replace(label_replace(label_replace(count_values(\"status\", min(last_over_time(container_state_health_status{compose_service=\"model-server\", container_state_health_state=\"healthy\"}[20s]) or last_over_time(up{service_name=\"model-server\"}[45s])) or vector(-1)), \"status\", \"🟢 Healthy\", \"status\", \"1\"), \"status\", \"🔴 Unhealthy\", \"status\", \"0\"), \"status\", \"⚪ Unknown\", \"status\", \"-1\"))",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/status=\"(?<text>\\S+) (?<value>[^\"]+)\"/",
+        "regexApplyTo": "value",
+        "skipUrlSync": true,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "browser",
+  "title": "Overview",
+  "version": 1,
+  "uid": "opencairn_overview"
+}

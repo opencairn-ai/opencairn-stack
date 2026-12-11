@@ -1,0 +1,35 @@
+auto_migrate: true
+enable_metrics: true
+require_pricing: false
+import_configured_providers: false
+
+providers:
+  local:
+    provider_type: vllm
+    api_base: http://model-server:${MODEL_SERVER_PORT}/v1
+    api_key: ${MODEL_SERVER_API_KEY}
+
+## --- Gateway-run tools: off ---
+web_fetch_enabled: false
+code_execution_executor: provider
+
+## --- Files: forward attachments unchanged and store nothing ---
+files_api_enabled: false
+files_provider_upload_enabled: false
+
+## --- Agent tracing and telemetry: on ---
+trace_capture_enabled: true
+trace_retention_days: 30
+trace_session_max_age_days: 30
+trace_content_enabled: true
+trace_content_tool_output: true
+capture_agent_telemetry: true
+
+## --- Non-gateway extras: off ---
+activation_guide: false
+metrics_require_api_key: false
+feedback_enabled: false
+update_check: false
+
+# Hide the welcome otari.ai pop-up
+platform_url: ""

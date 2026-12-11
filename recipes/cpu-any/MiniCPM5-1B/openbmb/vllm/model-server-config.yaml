@@ -1,0 +1,7 @@
+model: openbmb/MiniCPM5-1B
+enable-auto-tool-choice: true
+tool-call-parser: minicpm5
+reasoning-parser: qwen3
+default-chat-template-kwargs:
+  enable_thinking: true
+max-model-len: 65536

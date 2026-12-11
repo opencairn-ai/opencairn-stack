@@ -1,0 +1,85 @@
+name: Lint
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+concurrency:
+  group: lint-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: super-linter/super-linter/slim@9e863354e3ff62e0727d37183162c4a88873df41  # v8.7.0
+        env:
+          ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
+          LINTER_RULES_PATH: .
+          MULTI_STATUS: false
+          VALIDATE_ALL_CODEBASE: false
+          VALIDATE_GITHUB_ACTIONS: true
+          VALIDATE_JSON: true
+          VALIDATE_YAML: true
+          YAML_CONFIG_FILE: .yamllint
+
+  list-compose-files:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      compose_files: ${{ steps.list.outputs.compose_files }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: List compose files
+        id: list
+        run: |
+          shopt -s globstar nullglob
+          echo "compose_files=$(jq --null-input --compact-output '$ARGS.positional | unique' --args ./compose-base.yaml ./**/compose*.yaml)" >> "$GITHUB_OUTPUT"
+
+  validate-compose:
+    runs-on: ubuntu-latest
+    needs: list-compose-files
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        compose_file: ${{ fromJSON(needs.list-compose-files.outputs.compose_files) }}
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-compose-action@16feee727cbdc83b6a014e6cc26fec4a79bcf30c  # v2.4.0
+        with:
+          ## Pinned to v5.0.2 to avoid error with 'docker compose config --no-interpolate':
+          ## invalid spec: ./${RECIPE_DIR:?}/config.yaml:/etc/model-server/config.yaml:ro: too many colons
+          version: v5.0.2
+      - name: Validate compose file
+        env:
+          COMPOSE_FILE: ${{ matrix.compose_file }}
+        run: docker compose -f "$COMPOSE_FILE" config --no-interpolate --quiet
+
+  validate-caddy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      COMPOSE_ENV_FILES: .env.example
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-compose-action@16feee727cbdc83b6a014e6cc26fec4a79bcf30c  # v2.4.0
+      - name: Check Caddyfile formatting
+        run: docker compose run --rm --no-deps reverse-proxy caddy fmt --diff /etc/caddy/Caddyfile
+      - name: Validate Caddyfile
+        run: docker compose run --rm --no-deps reverse-proxy caddy validate --config /etc/caddy/Caddyfile

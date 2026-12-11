@@ -1,0 +1,26 @@
+model: Qwen/Qwen3.8-Flash-Next-FP8
+no-enable-flashinfer-autotune: true
+enable-expert-parallel: true
+moe-backend: marlin
+enable-auto-tool-choice: true
+tool-call-parser: qwen3_coder
+reasoning-parser: qwen3
+speculative-config:
+  method: mtp
+  num_speculative_tokens: 3
+data-parallel-size: 1
+tensor-parallel-size: 8
+max-num-batched-tokens: 8192
+max-model-len: 262144
+
+gpu-memory-utilization: 0.90
+enable-chunked-prefill: true
+async-scheduling: true
+enable-prefix-caching: true
+max-num-seqs: 128
+kv-transfer-config:
+  kv_connector: "SimpleCPUOffloadConnector"
+  kv_role: "kv_both"
+  kv_connector_extra_config:
+    cpu_bytes_to_use_per_rank: 240000000000
+    lazy_offload: false

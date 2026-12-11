@@ -1,0 +1,30 @@
+# Source: https://github.com/anomalyco/models.dev/blob/68ee67d81de777961b4610ceaf61339dec577e04/models/openbmb/minicpm5-1b.toml
+schema = 2
+name = "MiniCPM5-1B"
+family = "minicpm"
+description = "Dense 1B-class open-source model for on-device and resource-constrained use, with native long-context support, Think / No Think chat modes, and tool calling"
+open_weights = true
+release_date = "2026-05-19"
+license = "apache-2.0"
+
+[modalities]
+input = ["text"]
+output = ["text"]
+
+[cost]
+text.input.price = 0
+text.input.cache = { read = 0, write = 0 }
+text.output.price = 0
+
+[capabilities]
+tools = { supported = true }
+reasoning = { supported = true }
+structured_output = true
+temperature = true
+top_p = true
+top_k = true
+
+[[weights]]
+label = "Hugging Face"
+url = "https://huggingface.co/openbmb/MiniCPM5-1B"
+quantization = "none"

@@ -1,0 +1,10 @@
+## Avoids bug in v0.5.21 when defining the model in the config.yaml:
+##   Error: --model-path is required. Please provide the path to the model.
+# model-path: openbmb/MiniCPM5-1B
+tool-call-parser: minicpm5
+reasoning-parser: qwen3
+default-chat-template-kwargs:
+  enable_thinking: true
+context-length: 131072
+
+# mem-fraction-static: 0.25  # Uncomment to limit VRAM use to 25%

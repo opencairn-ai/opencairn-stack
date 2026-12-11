@@ -1,0 +1,22 @@
+## Avoids bug in v0.5.21 when defining the model in the config.yaml:
+##   Error: --model-path is required. Please provide the path to the model.
+# model-path: RadixArk/Qwen3.8-27B-NVFP4
+kv-cache-dtype: fp8_e4m3
+attention-backend: flashinfer
+reasoning-parser: qwen3
+tool-call-parser: qwen3_coder
+mamba-full-memory-ratio: 5.61
+speculative-algorithm: DFLASH
+speculative-draft-model-path: incoai/Qwen3.8-27B-DFlash2
+speculative-num-draft-tokens: 8
+mamba-radix-cache-strategy: extra_buffer_lazy
+mamba-ssm-dtype: bfloat16
+data-parallel-size: 1
+tensor-parallel-size: 1
+chunked-prefill-size: 2048
+context-length: 262144
+
+mem-fraction-static: 0.85
+## Not yet compatible with PD disaggregation or speculative decoding
+# enable-unified-memory: true
+max-running-requests: 16

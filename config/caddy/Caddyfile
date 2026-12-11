@@ -1,0 +1,58 @@
+{
+	log
+	metrics {
+		per_host
+		observe_catchall_hosts
+		otlp
+	}
+}
+
+http://reverse-proxy:2034 {
+	respond /null ok
+}
+
+{$STACK_DOMAIN}:{$REVERSE_PROXY_CONTAINER_PORT} {
+	log
+	@model_server_unauthorized expression `{http.request.header.Authorization} != "Bearer " + {env.MODEL_SERVER_API_KEY}`
+	@admin_model_server path /model_server/server_info
+	@grafana path /grafana /grafana/*
+	@internal_telemetry path /metrics /otlp /otlp/*
+
+	{$CADDY_TLS}
+
+	respond @internal_telemetry 403
+
+	## Admin model-server endpoints
+	handle @admin_model_server {
+		## TODO: add a WWW-Authenticate header field
+		## https://www.rfc-editor.org/rfc/rfc9110.html#name-challenge-and-response
+		respond @model_server_unauthorized 401
+		uri strip_prefix /model_server
+		reverse_proxy model-server:{$MODEL_SERVER_PORT}
+	}
+
+	## User inference API endpoints
+	handle /v1/* {
+		tracing {
+			span v1
+		}
+		rewrite * {$MODEL_GATEWAY_V1_PREFIX}{uri}
+		reverse_proxy model-gateway:{$MODEL_GATEWAY_PORT} {
+			flush_interval -1
+		}
+	}
+
+	## User grafana endpoints
+	handle @grafana {
+		reverse_proxy observability-stack:{$GF_SERVER_HTTP_PORT}
+	}
+
+	## User model-gateway endpoints
+	tracing {
+		span gateway
+	}
+	reverse_proxy /api/* model-gateway:{$MODEL_GATEWAY_PORT} {
+		flush_interval -1
+	}
+	reverse_proxy model-gateway:{$MODEL_GATEWAY_PORT}
+}

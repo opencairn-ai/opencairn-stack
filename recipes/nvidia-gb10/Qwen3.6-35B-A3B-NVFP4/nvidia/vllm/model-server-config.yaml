@@ -1,0 +1,22 @@
+model: nvidia/Qwen3.6-35B-A3B-NVFP4
+kv-cache-dtype: fp8
+attention-backend: flashinfer
+moe-backend: marlin
+load-format: fastsafetensors
+enable-auto-tool-choice: true
+tool-call-parser: qwen3_xml
+reasoning-parser: qwen3
+speculative-config:
+  method: mtp
+  num_speculative_tokens: 3
+  moe_backend: triton
+data-parallel-size: 1
+tensor-parallel-size: 1
+max-num-batched-tokens: 8192
+max-model-len: 262144
+
+gpu-memory-utilization: 0.90
+enable-chunked-prefill: true
+async-scheduling: true
+enable-prefix-caching: true
+max-num-seqs: 16

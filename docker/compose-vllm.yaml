@@ -1,0 +1,24 @@
+services:
+  model-server:
+    image: vllm/vllm-openai:v0.30.0
+    shm_size: 32gb
+    ulimits:
+      memlock: -1
+    environment:
+      ## Avoids bug in v0.30.0 when defining the model in the config.yaml file while using the Rust frontend:
+      ##   invalid JSON arguments: missing field `model_tag`
+      VLLM_USE_RUST_FRONTEND: 0
+      ## vLLM can enforce auth on /v1/* via the VLLM_API_KEY env var
+      VLLM_API_KEY: ${MODEL_SERVER_API_KEY:?}
+      VLLM_SERVER_DEV_MODE: 1
+      OTEL_EXPORTER_OTLP_INSECURE: ${OTEL_EXPORTER_OTLP_INSECURE:?}
+      OTEL_SERVICE_NAME: model-server
+    entrypoint:
+      - vllm
+      - serve
+      - --port
+      - ${MODEL_SERVER_PORT:?}
+      - --otlp-traces-endpoint
+      - observability-stack:${OTEL_OTLP_GRPC_PORT:?}
+      - --config
+      - /etc/model-server/config.yaml

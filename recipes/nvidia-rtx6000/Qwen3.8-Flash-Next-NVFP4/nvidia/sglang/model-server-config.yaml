@@ -1,0 +1,33 @@
+## Avoids bug in dev-qwen38-next-local when defining the model in the config.yaml:
+##   Error: --model-path is required. Please provide the path to the model.
+# model-path: nvidia/Qwen3.8-Flash-Next-NVFP4
+fp4-gemm-backend: flashinfer_cutlass
+moe-runner-backend: flashinfer_cutlass
+reasoning-parser: qwen3
+tool-call-parser: auto
+mamba-track-interval: 64
+max-mamba-cache-size: 48
+mamba-ssm-dtype: bfloat16
+speculative-algorithm: NEXTN
+speculative-num-steps: 3
+speculative-eagle-topk: 1
+speculative-num-draft-tokens: 4
+## Avoids bug in dev-qwen38-next-local:
+##   ValueError: Unsupported config option 'mamba_radix_cache_strategy' with action 'DeprecatedAliasStoreAction'
+# mamba-radix-cache-strategy: extra_buffer_lazy
+page-size: 64
+data-parallel-size: 1
+tensor-parallel-size: 1
+chunked-prefill-size: 4096
+context-length: 131072
+
+mem-fraction-static: 0.96
+## Avoids bug in dev-qwen38-next-local:
+##   ValueError: Unsupported config option 'ple_offload_embedding' with action 'BooleanOptionalAction'
+# ple-offload-embedding: true
+max-running-requests: 16
+enable-hierarchical-cache: true
+hicache-io-backend: kernel
+hicache-write-policy: write_back
+hicache-storage-backend: file
+hicache-size: 32

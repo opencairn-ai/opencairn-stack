@@ -1,0 +1,183 @@
+receivers:
+  nop:
+
+  file_log:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    operators:
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+      - from: attributes.attrs["com.docker.compose.service"]
+        to: resource["service.name"]
+        type: move
+        if: "attributes?.attrs != nil and 'com.docker.compose.service' in attributes.attrs"
+      - from: attributes.attrs["com.docker.compose.project"]
+        to: resource["service.namespace"]
+        type: move
+        if: "attributes?.attrs != nil and 'com.docker.compose.project' in attributes.attrs"
+
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:${env:OTEL_OTLP_GRPC_PORT}
+      http:
+        endpoint: 0.0.0.0:${env:OTEL_OTLP_HTTP_PORT}
+
+  ## Keep each job_name equal to the docker compose service name.
+  prometheus/model_gateway:
+    config:
+      scrape_configs:
+        - job_name: model-gateway
+          scrape_interval: 5s
+          static_configs:
+            - targets:
+                - "model-gateway:${env:MODEL_GATEWAY_PORT}"
+  prometheus/model_server:
+    config:
+      scrape_configs:
+        - job_name: model-server
+          scrape_interval: 5s
+          static_configs:
+            - targets:
+                - "model-server:${env:MODEL_SERVER_PORT}"
+  prometheus/dcgm:
+    config:
+      scrape_configs:
+        - job_name: dcgm-exporter
+          scrape_interval: 30s
+          static_configs:
+            - targets:
+                - "${env:DCGM_EXPORTER_TARGET}:${env:DCGM_EXPORTER_PORT}"
+  prometheus/node:
+    config:
+      scrape_configs:
+        - job_name: node-exporter
+          scrape_interval: 30s
+          static_configs:
+            - targets:
+                - "${env:NODE_EXPORTER_TARGET}:${env:NODE_EXPORTER_PORT}"
+
+  docker_stats:
+    endpoint: tcp://docker-socket-proxy:${env:DOCKER_SOCKET_PROXY_PORT}
+    container_labels_to_resource_attributes:
+      - strict: com.docker.compose.project
+      - strict: com.docker.compose.service
+    metrics:
+      container.state.health.status:
+        enabled: true
+      container.uptime:
+        enabled: true
+
+processors:
+  batch:
+  filter/drop-health:
+    trace_conditions:
+      - IsMatch(span.attributes["url.path"], "^/(health|healthz|ready|live)$")
+      - IsMatch(span.attributes["http.target"], "^/(health|healthz|ready|live)$")
+      - IsMatch(span.attributes["http.route"], "^/(health|healthz|ready|live)$")
+  filter/compose-project:
+    error_mode: ignore
+    log_conditions:
+      - resource.attributes["service.namespace"] != "${env:COMPOSE_PROJECT_NAME}"
+    metric_conditions:
+      - resource.attributes["compose.project"] != "${env:COMPOSE_PROJECT_NAME}" and resource.attributes["compose.project"] != nil
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 2048
+  metrics_transform:
+    transforms:
+      - include: .*:(.*)
+        match_type: regexp
+        action: update
+        new_name: $${1}
+      ## Tokens Throughput
+      - include: prompt_tokens_total
+        action: update
+        new_name: gen_ai.client.inference.usage.input_tokens
+      - include: generation_tokens_total
+        action: update
+        new_name: gen_ai.client.inference.usage.output_tokens
+      ## Time per output token
+      - include: request_time_per_output_token_seconds
+        action: update
+        new_name: gen_ai.server.time_per_output_token
+      ## Time to first token
+      - include: time_to_first_token_seconds
+        action: update
+        new_name: gen_ai.server.time_to_first_token
+      ## Inter-Token Latency
+      - include: inter_token_latency_seconds
+        action: update
+        new_name: gen_ai.server.inter_token_latency
+      ## End-to-end request latency
+      - include: e2e_request_latency_seconds
+        action: update
+        new_name: gen_ai.server.request.duration
+      ## KV-cache usage
+      - include: ^(token_usage|kv_cache_usage_perc)$
+        match_type: regexp
+        action: update
+        new_name: gen_ai.server.kv_cache.usage_ratio
+  resource/compose-labels:
+    attributes:
+      - key: compose.project
+        from_attribute: container.label.com.docker.compose.project
+        action: insert
+      - key: compose.service
+        from_attribute: container.label.com.docker.compose.service
+        action: insert
+      - key: service.name
+        from_attribute: compose.service
+        action: insert
+  transform/compose-labels:
+    metric_statements:
+      - set(datapoint.attributes["compose.project"], resource.attributes["compose.project"]) where resource.attributes["compose.project"] != nil
+      - set(datapoint.attributes["compose.service"], resource.attributes["compose.service"]) where resource.attributes["compose.service"] != nil
+
+exporters:
+  otlp_http/logs:
+    endpoint: http://127.0.0.1:${env:OTEL_LOKI_PORT}/otlp
+    tls:
+      insecure: true
+  otlp_http/metrics:
+    endpoint: http://127.0.0.1:${env:OTEL_PROMETHEUS_PORT}/api/v1/otlp
+    tls:
+      insecure: true
+  otlp_http/traces:
+    endpoint: http://127.0.0.1:${env:OTEL_TEMPO_OTLP_HTTP_PORT}
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:${env:OTEL_HEALTH_CHECK_PORT}
+    path: "/ready"
+
+service:
+  extensions: [health_check]
+  pipelines:
+    logs:
+      receivers: [file_log]
+      processors: [memory_limiter, filter/compose-project, batch]
+      exporters: [otlp_http/logs]
+    metrics/model_gateway:
+      receivers: [prometheus/model_gateway]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/metrics]
+    metrics/model_server:
+      receivers: [prometheus/model_server]
+      processors: [memory_limiter, metrics_transform, batch]
+      exporters: [otlp_http/metrics]
+    metrics/hardware:
+      receivers: ${env:OTELCOL_METRICS_RECEIVERS}
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/metrics]
+    metrics:
+      receivers: [otlp, docker_stats]
+      processors: [memory_limiter, resource/compose-labels, filter/compose-project, transform/compose-labels, batch]
+      exporters: [otlp_http/metrics]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/drop-health, batch]
+      exporters: [otlp_http/traces]

@@ -1,0 +1,9 @@
+services:
+  model-server:
+    runtime: nvidia
+    shm_size: 4gb
+    command:
+      ## The --model-path argument must go in model-server-config.yaml. A bug in SGLang v0.5.21 prevents this:
+      ##   Error: --model-path is required. Please provide the path to the model.
+      - --model-path
+      - openbmb/MiniCPM5-1B

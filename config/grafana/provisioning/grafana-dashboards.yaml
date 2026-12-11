@@ -1,0 +1,3 @@
+apiVersion: 1
+# Shadow the otel-lgtm built-in dashboard provider. An empty provider list stops Grafana from loading the example dashboards that ships with the image.
+providers: []

@@ -1,0 +1,4 @@
+services:
+  model-server:
+    image: vllm/vllm-openai:qwen38-flash-next
+    runtime: nvidia

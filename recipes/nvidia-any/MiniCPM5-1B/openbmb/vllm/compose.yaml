@@ -1,0 +1,4 @@
+services:
+  model-server:
+    runtime: nvidia
+    shm_size: 4gb
