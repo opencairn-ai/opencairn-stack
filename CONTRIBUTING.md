@@ -10,7 +10,7 @@ If you have a fix, describe it in the issue.
 
 **Stack setup & integration.** Use GitHub Issues for problems with OpenCairn setup, recipes, or connections between components.
 If the cause of an ordinary bug is unclear, start here. If an issue already covers the bug, add your findings there.
-Otherwise, [open a public bug report](https://github.com/opencairn-ai/cairn-stack/issues/new?template=bug_report.md).
+Otherwise, [open a public bug report](https://github.com/opencairn-ai/opencairn-stack/issues/new?template=bug_report.md).
 Reports from custom setups are welcome.
 
 **Third-party component.** If the bug is in a component itself, follow that project's reporting instructions.

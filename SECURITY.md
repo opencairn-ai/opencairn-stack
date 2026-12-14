@@ -24,7 +24,7 @@ If you cannot find a private channel, email <security@opencairn.ai>.
 If OpenCairn also needs a fix, email <security@opencairn.ai> to tell us how the stack is affected.
 Do not open a public issue until the flaw is fixed.
 
-For ordinary setup or integration bugs, [open a public bug report](https://github.com/opencairn-ai/cairn-stack/issues/new?template=bug_report.md).
+For ordinary setup or integration bugs, [open a public bug report](https://github.com/opencairn-ai/opencairn-stack/issues/new?template=bug_report.md).
 
 ## What to expect
 

@@ -8,6 +8,7 @@ As AI moves from a productivity tool into how your organization operates, you ne
 
 OpenCairn is a research collaboration between [Mozilla](https://mozilla.org) and [Mila](https://mila.quebec).
 
+> [!NOTE]
 > **Preview**: This is a preview release of the stack limited to single-node deployments with only a few model recipes. Expect breaking changes as new releases get published.
 
 ## Where to start
@@ -29,7 +30,7 @@ OpenCairn is a research collaboration between [Mozilla](https://mozilla.org) and
 1. Clone the repository and go to its root directory.
 
    ```sh
-   git clone https://github.com/opencairn-ai/cairn-stack.git && cd cairn-stack
+   git clone https://github.com/opencairn-ai/opencairn-stack.git && cd opencairn-stack
    ```
 
 2. Run the setup script.
@@ -96,7 +97,7 @@ In the same dashboard, go to **API keys** ([`http://localhost:80/keys`](http://l
 1. **Find your model ID.** List the models your key can use (requires `jq`):
 
    ```sh
-   curl -s -H "Authorization: Bearer <your_key>" http://localhost:80/v1/models | jq '.data[].id'
+   curl -s -H "Authorization: Bearer <your_key>" http://localhost:80/v1/models | jq -r '.data[].id'
    ```
 
    Use an ID exactly as it's printed, for example `openbmb/minicpm5-1b`. The list changes when you deploy a different recipe.
@@ -138,7 +139,7 @@ Open [`http://localhost:80/grafana`](http://localhost:80/grafana) and sign in as
 
 ## Report a bug
 
-- For a bug in OpenCairn setup or integration, [open a public bug report](https://github.com/opencairn-ai/cairn-stack/issues/new?template=bug_report.md).
+- For a bug in OpenCairn setup or integration, [open a public bug report](https://github.com/opencairn-ai/opencairn-stack/issues/new?template=bug_report.md).
 - For a suspected vulnerability, follow the [private reporting instructions](SECURITY.md).
 
 ## License
