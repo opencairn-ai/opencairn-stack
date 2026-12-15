@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")" && pwd -P)
 cd "$root"
 
 source "$root/scripts/common.sh"
-source "$root/config/otari/setup.sh"
+source "$root/components/model-gateway/otari/setup.sh"
 
 check_dependencies
 

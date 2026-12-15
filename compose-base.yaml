@@ -69,7 +69,7 @@ services:
       - --config
       - /app/config.yml
     volumes:
-      - ./config/otari/otari.yml:/app/config.yml:ro
+      - ./components/model-gateway/otari/otari.yml:/app/config.yml:ro
     networks:
       egress: {}
       stack_internal: {}

@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 
 source "$root/scripts/common.sh"
-source "$root/config/otari/setup.sh"
+source "$root/components/model-gateway/otari/setup.sh"
 
 ## Redirect stdout to stderr
 exec 1>&2
