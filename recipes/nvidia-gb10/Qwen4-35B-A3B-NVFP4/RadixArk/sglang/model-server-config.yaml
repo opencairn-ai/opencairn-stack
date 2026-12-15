@@ -1,0 +1,23 @@
+## Avoids bug in lmsysorg/sglang:qwen4 when defining the model in the config.yaml:
+##   Error: --model-path is required. Please provide the path to the model.
+# model-path: RadixArk/Qwen4-35B-A3B-NVFP4
+trust-remote-code: true
+reasoning-parser: auto
+tool-call-parser: auto
+qsa-indexer-dtype: fp8_e4m3
+linear-attn-prefill-backend: flashinfer
+linear-attn-decode-backend: flashinfer
+mamba-ssm-dtype: bfloat16
+speculative-algorithm: NEXTN
+speculative-num-steps: 3
+speculative-eagle-topk: 1
+speculative-num-draft-tokens: 4
+data-parallel-size: 1
+tensor-parallel-size: 1
+chunked-prefill-size: 4096
+context-length: 1048576
+
+mem-fraction-static: 0.80
+## Avoids bug in lmsysorg/sglang:qwen4:
+##   ValueError: Unsupported config option 'no_ple_offload_embedding' with action 'BooleanOptionalAction'
+# no_ple_offload_embedding: true

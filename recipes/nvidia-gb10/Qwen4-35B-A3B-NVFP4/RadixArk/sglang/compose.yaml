@@ -1,0 +1,11 @@
+services:
+  model-server:
+    image: lmsysorg/sglang:qwen4@sha256:a574b8c4d271459718a64f9dacd5ba373fcd4e75ee99770abeab4203557eccbd
+    runtime: nvidia
+    command:
+      ## These arguments must go in model-server-config.yaml. A bug in SGLang lmsysorg/sglang:qwen4 prevents this:
+      ##   Error: --model-path is required. Please provide the path to the model.
+      - --model-path
+      - RadixArk/Qwen4-35B-A3B-NVFP4
+      ##   ValueError: Unsupported config option 'no_ple_offload_embedding' with action 'BooleanOptionalAction'
+      - --no-ple-offload-embedding
