@@ -1,24 +1,17 @@
 # OpenCode
 
-> [!IMPORTANT]
-> Model discovery uses [`opencode-models-discovery`](https://github.com/yuhp/opencode-models-discovery), a community plugin. It is maintained outside OpenCairn and OpenCode. It needs OpenCode 2.2.6 or later. To set up without the plugin, see [Without the plugin](#without-the-plugin).
+Before you start, complete the [shared steps](README.md#before-you-start) and [install OpenCode](https://opencode.ai/docs/). Run `opencode --version` to check that it's installed. You need OpenCode 2.2.6 or later. The `opencode.ai/install` script and the `opencode-ai` npm package install OpenCode 1, which this guide doesn't support.
 
-## Table of contents
+## Point OpenCode at the gateway
 
-1. [Add OpenCairn to OpenCode](#add-opencairn-to-opencode)
-1. [Match the context limit to the recipe](#match-the-context-limit-to-the-recipe)
-1. [Trust the certificate (HTTPS, optional)](#trust-the-certificate-https-optional)
-1. [After you deploy a different recipe](#after-you-deploy-a-different-recipe)
-1. [Without the plugin](#without-the-plugin)
-1. [Troubleshooting](#troubleshooting)
+We recommend the [`opencode-models-discovery`](https://github.com/yuhp/opencode-models-discovery) plugin, which reads the model list from the gateway. It's a community plugin, maintained outside OpenCairn and OpenCode. If you can't or would rather not install it, see [Without the plugin](#without-the-plugin). The setup needs one configuration file.
 
-## Add OpenCairn to OpenCode
-
-1. Add the `cairn` provider and the model-discovery plugin to your global configuration file, `~/.config/opencode/opencode.jsonc`:
+1. Add the `cairn` provider and the plugin to your global configuration file, `~/.config/opencode/opencode.jsonc`. Replace the model ID and limits with the values from [Find the model ID and context limit](README.md#find-the-model-id-and-context-limit).
 
    ```jsonc
    {
      "$schema": "https://opencode.ai/config.json",
+     "model": "cairn/openbmb/minicpm5-1b",
      "plugins": ["opencode-models-discovery@2.4.0"],
      "providers": {
        "cairn": {
@@ -29,8 +22,12 @@
            "baseURL": "{env:CAIRN_URL}/v1",
            "modelsDiscovery": {
              "enabled": true,
-             "smartModelName": true,
              "modelInfoFormat": "gproxy"
+           }
+         },
+         "models": {
+           "openbmb/minicpm5-1b": {
+             "limit": { "context": 65536, "output": 8192 }
            }
          }
        }
@@ -38,11 +35,19 @@
    }
    ```
 
-   The `plugins` entry installs the plugin. OpenCode installs a missing package when the server starts. The exact version stays pinned; use `opencode-models-discovery@latest`, or a range such as `^2.4.0`, to follow new releases.
+   | Setting | What it does |
+   |---|---|
+   | `model` | Starts OpenCode on your model. Without it, OpenCode starts on one of its own hosted models, outside your stack. |
+   | `plugins` | Installs the plugin when OpenCode starts. The version is pinned; use `opencode-models-discovery@latest`, or a range such as `^2.4.0`, to follow new releases. |
+   | `env` | Reads your key from `CAIRN_API_KEY`, so the file holds no key. |
+   | `package` | OpenCode's provider for OpenAI-compatible APIs. |
+   | `baseURL` | The gateway address with `/v1`. `{env:CAIRN_URL}` reads the address you exported; a plain `$CAIRN_URL` doesn't work here. |
+   | `modelsDiscovery` | Reads the model list from the gateway at startup. `modelInfoFormat: "gproxy"` passes the gateway's `context_window` to OpenCode. |
+   | `models` | Sets limits for your model. The key is your model ID. `limit.context` is your model's `context_window`. `limit.output` caps the answer length: keep it well below `limit.context`, so the prompt has room. The gateway reports no output limit, so OpenCode assumes 32k output tokens without it. |
 
-   The `opencode-models-discovery` plugin reads the list of available models from the gateway at startup. `{env:CAIRN_URL}` reads the address you exported with [Before you start](README.md#before-you-start). OpenCode expands this form when it loads the file; OpenCode does not expand a plain `$CAIRN_URL` in a JSON string.
+   After you deploy a different recipe, update the model ID in `model` and `models`, and the limits, then restart OpenCode.
 
-1. Store the address and the key on the background server, then start OpenCode. The server keeps the environment from when it started, so an export in your shell does not reach a server that is already running. Or start OpenCode with `--standalone` to use the current shell's export:
+2. Store the address and the key on OpenCode's background server, then start it. You only need to do this once; run it again when the key or the address changes.
 
    ```sh
    opencode service set env CAIRN_API_KEY "$CAIRN_API_KEY"
@@ -50,48 +55,42 @@
    opencode service start
    ```
 
-1. Run `/models` and select the `cairn/...` entry.
+   To skip the background server and use the variables exported in your current shell, start OpenCode with `opencode --standalone`.
 
-A discovered model keeps the ID the gateway reports. The entry for `local:openbmb/MiniCPM5-1B` is therefore `cairn/local:openbmb/MiniCPM5-1B`. `smartModelName` shows the model's own name next to the ID. Run `opencode models` to print the same list without a session.
+3. Check the setup. Run `opencode models`: the list should show your model, such as `cairn/openbmb/minicpm5-1b`. In a session, `/models` lists it under **Cairn**. Then send `Reply with exactly: gateway-ok`. A reply means OpenCode reaches the gateway.
 
-## Match the context limit to the recipe
+   On a CPU recipe, a full session can take longer than the gateway's 10-minute limit to answer, because OpenCode's default agent sends about 9,000 tokens of instructions and tool definitions. For a quick check of the connection, add an agent with a short prompt and no tools at the top level of `opencode.jsonc`:
 
-`modelInfoFormat: "gproxy"` passes the gateway's `context_window` field to OpenCode. OpenCode falls back to 200k context tokens and 32k output tokens for any limit the gateway does not report. Automatic compaction uses the assumed numbers. Set the real limits on the model entry to prevent this. The entry key is the model ID, the part after `cairn/`:
+   ```jsonc
+   "agents": {
+     "ping": {
+       "mode": "primary",
+       "system": "Answer in one short line.",
+       "permissions": [{ "action": "*", "resource": "*", "effect": "deny" }]
+     }
+   }
+   ```
 
-```jsonc
-{
-  "providers": {
-    "cairn": {
-      "models": {
-        "local:openbmb/MiniCPM5-1B": {
-          "limit": { "context": 65536, "output": 8192 }
-        }
-      }
-    }
-  }
-}
-```
+   Then run:
 
-To read the context limit, see [Find the context limit](README.md#find-the-context-limit). Set `output` to a number that leaves room for the prompt inside that limit.
+   ```sh
+   opencode run --agent ping -m cairn/openbmb/minicpm5-1b "Reply with exactly: gateway-ok"
+   ```
 
 ## Trust the certificate (HTTPS, optional)
 
-For a stack with HTTPS, follow [Trust the certificate](README.md#trust-the-certificate-https-optional) in the shared steps first. A shell export reaches the background server only when the server starts from your shell. To use the certificate in later sessions, store the path on the service:
+If you did [Trust the certificate](README.md#trust-the-certificate-https-optional), store this on the background server before you launch OpenCode:
 
 ```sh
 opencode service set env NODE_EXTRA_CA_CERTS "$HOME/.cairn/caddy-root.crt"
 opencode service start
 ```
 
-Or start OpenCode with `--standalone` to use the current shell's export.
-
-## After you deploy a different recipe
-
-Run `/models-discovery-refresh` to fetch the models again. Or restart OpenCode. `models_discovery_status` shows what the plugin found for each provider. Update any model entry whose ID or context limit changed. The entry key is the model ID.
+With `opencode --standalone`, export the variable in your shell instead.
 
 ## Without the plugin
 
-List the models yourself. The configuration contains all model data, so the host can stay offline during setup. `modelID` is the ID from [Find available model ID](README.md#find-available-model-id). The entry key is the name that `/models` shows:
+List your model yourself in `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -107,7 +106,7 @@ List the models yourself. The configuration contains all model data, so the host
       },
       "models": {
         "MiniCPM5-1B": {
-          "modelID": "local:openbmb/MiniCPM5-1B",
+          "modelID": "openbmb/minicpm5-1b",
           "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
           "limit": { "context": 65536, "output": 8192 }
         }
@@ -117,16 +116,49 @@ List the models yourself. The configuration contains all model data, so the host
 }
 ```
 
-Add one model entry for each model your key can use. Set `limit.context` as in [Find the context limit](README.md#find-the-context-limit), and `limit.output` to a number that leaves room for the prompt inside it. Update the entries when you deploy a different recipe.
+`modelID` is your model ID. The entry key, here `MiniCPM5-1B`, is the name `/models` shows. Set `limit` as in [Point OpenCode at the gateway](#point-opencode-at-the-gateway).
 
 ## Troubleshooting
 
-- **No `cairn/...` model in `/models`:** confirm the `plugins` entry names `opencode-models-discovery` and that `modelsDiscovery` sets `enabled: true`. `models_discovery_status` shows what the plugin found for each provider. It is missing when OpenCode did not load the plugin.
-- **`modelsDiscovery` has no effect:** confirm the `plugins` entry loaded. Or convert an OpenCode 1 configuration to the OpenCode 2 format. OpenCode 2 reads `providers.<id>.settings.modelsDiscovery`. OpenCode 1 reads `provider.<id>.options.modelsDiscovery`.
-- **A new key or address has no effect:** the background server keeps the environment from its startup, and the configuration reads both the key and the address from that environment. Run the commands in [Add OpenCairn to OpenCode](#add-opencairn-to-opencode) again and start the service again. Or start OpenCode with `--standalone` to use the current shell's export.
-- **`self signed certificate in certificate chain` or another `CERT_` error:** OpenCode does not trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional).
-- **Unauthorized requests:** the key is wrong or expired. Create a new key with [Get an API key](../../README.md#get-an-api-key).
-- **The model answers but never calls tools:** the recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
-- **The first request fails while a model cold-starts:** OpenCode waits five minutes for response headers. A cold model can take longer. Increase the limit with `"headerTimeout": 900000` in `settings`.
+### Requests fail
 
-For the full list of settings, see [Providers](https://opencode.ai/docs/providers/), [Models](https://opencode.ai/docs/models/), and [Network](https://opencode.ai/docs/network/#certificates).
+#### `Error: Invalid API key`
+
+The key is wrong or expired. Create a new key with [Get an API key](../../README.md#get-an-api-key), then store it on the background server as in step 2.
+
+#### `Error: Missing Otari-Key, Authorization, or x-api-key header`
+
+OpenCode sent no key: `CAIRN_API_KEY` wasn't exported when you did step 2. Export it, then do step 2 of [Point OpenCode at the gateway](#point-opencode-at-the-gateway) again.
+
+#### `self signed certificate in certificate chain` or another `CERT_` error
+
+OpenCode doesn't trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional).
+
+### Settings don't take effect
+
+#### No `cairn/...` model in `opencode models`
+
+Check that `models` lists your model ID. To see what the plugin found, run `/models-discovery-console` in a session. If the command is missing, OpenCode didn't load the plugin: check that `plugins` names `opencode-models-discovery` and that `modelsDiscovery` sets `enabled: true`.
+
+#### `modelsDiscovery` has no effect
+
+The configuration may use the OpenCode 1 format. OpenCode 2 reads `providers.<id>.settings.modelsDiscovery`; OpenCode 1 reads `provider.<id>.options.modelsDiscovery`.
+
+#### A new key or address has no effect
+
+The background server keeps the environment from when it started. Run the commands in step 2 of [Point OpenCode at the gateway](#point-opencode-at-the-gateway) again. Or start OpenCode with `opencode --standalone`.
+
+### During a session
+
+#### The model answers but never calls tools
+
+The recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
+
+#### The first request fails while the model starts
+
+OpenCode waits five minutes for response headers. A model that is still starting can take longer. Raise the limit with `"headerTimeout": 900000` in `settings`.
+
+## More information
+
+- OpenCode docs: [Providers](https://opencode.ai/docs/providers/), [Models](https://opencode.ai/docs/models/), and [Network](https://opencode.ai/docs/network/#certificates).
+- Plugin: [`opencode-models-discovery`](https://github.com/yuhp/opencode-models-discovery).
