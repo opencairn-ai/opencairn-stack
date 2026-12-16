@@ -218,7 +218,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 AGENTS.md
-/config/grafana/provisioning/alerting/notification-policy.json
+/configs/grafana/provisioning/alerting/notification-policy.json
 /data
 *.bak
 !recipes/**/.env

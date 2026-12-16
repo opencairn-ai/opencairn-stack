@@ -27,7 +27,7 @@ services:
       OTEL_SERVICE_NAME: reverse-proxy
     volumes:
       - caddy_data:/data
-      - ./config/caddy:/etc/caddy:ro
+      - ./configs/caddy:/etc/caddy:ro
       - ${TLS_CERTS_DIR:?}:/tls_certs:ro
     networks:
       ingress: {}
@@ -69,7 +69,7 @@ services:
       - --config
       - /app/config.yml
     volumes:
-      - ./components/model-gateway/otari/otari.yml:/app/config.yml:ro
+      - ./components/model-gateways/otari/otari.yml:/app/config.yml:ro
     networks:
       egress: {}
       stack_internal: {}
@@ -196,20 +196,20 @@ services:
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-http://reverse-proxy:2034/null}
       GOMEMLIMIT: 1536MiB  # 75% of the memory_limiter processor
     volumes:
-      - ./config/otel/otelcol.yaml:/otel-lgtm/otelcol-config.yaml:ro
-      - ./config/grafana/provisioning/alerting/default-email.yaml:/otel-lgtm/grafana/conf/provisioning/${ALERT_TO_EMAIL_ADDRESSES:+alerting/}default-email.yaml:ro
-      - ./config/grafana/provisioning/alerting/default-slack.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/default-slack.yaml:ro
-      - ./config/grafana/provisioning/alerting/rules.json:/otel-lgtm/grafana/conf/provisioning/alerting/rules.json:ro
+      - ./configs/otel/otelcol.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      - ./configs/grafana/provisioning/alerting/default-email.yaml:/otel-lgtm/grafana/conf/provisioning/${ALERT_TO_EMAIL_ADDRESSES:+alerting/}default-email.yaml:ro
+      - ./configs/grafana/provisioning/alerting/default-slack.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/default-slack.yaml:ro
+      - ./configs/grafana/provisioning/alerting/rules.json:/otel-lgtm/grafana/conf/provisioning/alerting/rules.json:ro
       - type: bind
-        source: ./config/grafana/provisioning/alerting/notification-policy.json
+        source: ./configs/grafana/provisioning/alerting/notification-policy.json
         target: /otel-lgtm/grafana/conf/provisioning/alerting/notification-policy.json
         read_only: true
         bind:
           create_host_path: false
-      - ./config/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
-      - ./config/grafana/provisioning/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/custom:ro
-      - ./config/grafana/public:/otel-lgtm/grafana/public/cairn:ro
-      - ./config/grafana/provisioning/grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/grafana-dashboards.yaml:ro
+      - ./configs/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
+      - ./configs/grafana/provisioning/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/custom:ro
+      - ./configs/grafana/public:/otel-lgtm/grafana/public/cairn:ro
+      - ./configs/grafana/provisioning/grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/grafana-dashboards.yaml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - lgtm_data:/data
     extra_hosts:

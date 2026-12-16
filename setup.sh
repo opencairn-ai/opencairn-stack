@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")" && pwd -P)
 cd "$root"
 
 source "$root/scripts/common.sh"
-source "$root/components/model-gateway/otari/setup.sh"
+source "$root/components/model-gateways/otari/setup.sh"
 
 check_dependencies
 
@@ -23,7 +23,7 @@ generate_grafana_notification_policy() {
       )
     }
   ]
-}' "$@" >"$root/config/grafana/provisioning/alerting/notification-policy.json"
+}' "$@" >"$root/configs/grafana/provisioning/alerting/notification-policy.json"
 }
 
 ## Save the original stdout, then redirect stdout to stderr
