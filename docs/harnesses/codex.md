@@ -1,89 +1,129 @@
 # Codex
 
-> [!IMPORTANT]
-> Codex uses the OpenAI Responses API. OpenCairn serves it at `/api/v1/responses` and translates requests to Chat Completions for the local model server. The translation supports function tools and rejects unsupported Responses features. See [Troubleshooting](#troubleshooting).
-
-## Table of contents
-
-1. [Point Codex at the gateway](#point-codex-at-the-gateway)
-1. [Match the context limit to the recipe](#match-the-context-limit-to-the-recipe)
-1. [Trust the certificate (HTTPS, optional)](#trust-the-certificate-https-optional)
-1. [After you deploy a different recipe](#after-you-deploy-a-different-recipe)
-1. [Troubleshooting](#troubleshooting)
+Before you start, complete the [shared steps](README.md#before-you-start) and [install Codex](https://learn.chatgpt.com/docs/codex/cli). Run `codex --version` to check that it's installed. You need Codex 0.134.0 or later.
 
 ## Point Codex at the gateway
 
-1. Save the example below at `~/.codex/cairn.config.toml`. Replace `<your-stack-address>` with the actual value of `CAIRN_URL` and keep `/api/v1`. For example, if `CAIRN_URL` is `http://localhost:80`, set `base_url` to `http://localhost:80/api/v1`. `base_url` must be a literal URL. Codex appends `/responses` itself. Set `model` to an ID from [Find available model ID](README.md#find-available-model-id) and `model_context_window` to the deployment's context limit ([Find the context limit](README.md#find-the-context-limit)). The example uses the [MiniCPM5-1B CPU recipe](../../recipes/cpu-any/MiniCPM5-1B/openbmb/vllm/model-server-config.yaml).
+Codex sends requests in the OpenAI Responses format. The model gateway serves this format at `/v1/responses` and translates it for the model server. Only `codex exec` works with the gateway: see [Interactive sessions don't work yet](#interactive-sessions-dont-work-yet). The setup needs one profile file.
+
+1. Save this profile at `~/.codex/cairn.config.toml`. Replace the address with your `CAIRN_URL`, and the model ID and context limit with the values from [Find the model ID and context limit](README.md#find-the-model-id-and-context-limit).
 
    ```toml
-   model = "local:openbmb/MiniCPM5-1B"
+   model = "openbmb/minicpm5-1b"
    model_provider = "cairn"
    model_context_window = 65536
    model_reasoning_summary = "none"
    web_search = "disabled"
 
+   [features]
+   goals = false
+
+   [agents]
+   enabled = false
+
+   [tools.experimental_request_user_input]
+   enabled = false
+
    [model_providers.cairn]
    name = "Cairn"
-   base_url = "<your-stack-address>/api/v1"
+   base_url = "http://localhost:80/v1"
    wire_api = "responses"
    env_key = "CAIRN_API_KEY"
-   requires_openai_auth = false
    ```
 
-   `model_provider` selects the custom provider. It authenticates with `CAIRN_API_KEY` from the shell that starts Codex. See [Export the API key](README.md#export-the-api-key). Keep `web_search = "disabled"` because the translation rejects Codex's hosted web search tool. `model_reasoning_summary = "none"` disables reasoning summaries.
+   | Setting | What it does |
+   |---|---|
+   | `model` | Your model ID. |
+   | `model_provider` | Selects the `cairn` provider defined below. |
+   | `model_context_window` | Your model's `context_window`. |
+   | `model_reasoning_summary` | `"none"` turns off reasoning summaries. |
+   | `web_search` | `"disabled"` turns off Codex's hosted web search tool, which the gateway rejects. |
+   | `goals`, `agents`, `experimental_request_user_input` | Turn off the Codex tools of type `namespace`, which the gateway rejects. |
+   | `base_url` | The gateway address with `/v1`. Write it in full: Codex doesn't read variables here. Codex adds `/responses` itself. |
+   | `wire_api` | `"responses"` sends requests in the Responses format. |
+   | `env_key` | Reads your key from `CAIRN_API_KEY` in the shell that starts Codex, so the file holds no key. |
 
-1. Start Codex with the profile:
+   After you deploy a different recipe, update `model` and `model_context_window`.
+
+2. On a CPU recipe, add `stream_idle_timeout_ms = 900000` to `[model_providers.cairn]`. The first reply can take about eight minutes, longer than Codex waits for a stream by default, and Codex retries five times before it shows an error.
+
+3. Check the setup, in a shell where `CAIRN_API_KEY` is exported:
 
    ```sh
-   codex --profile cairn
+   codex exec --profile cairn --skip-git-repo-check "Reply with exactly: gateway-ok"
    ```
 
-1. Run `/status` in the session and check the model and provider. Send `Reply with exactly: gateway-ok` to confirm that the gateway answers.
+   A reply means Codex reaches the gateway. Codex also prints ``Model metadata for `…` not found``: this is expected, see [Troubleshooting](#model-metadata-for--not-found-defaulting-to-fallback-metadata).
 
-A profile named by `--profile` does not change `~/.codex/config.toml`. Codex reads the profile on top of that file. A plain `codex` launch keeps using the provider configured in `~/.codex/config.toml`. Profile files need Codex 0.134.0 or later.
+   Run your own tasks the same way. Inside a Git repository, you can leave out `--skip-git-repo-check`. `codex exec` starts read-only: for tasks that change files, add `--sandbox workspace-write`. The CPU recipe's small model doesn't reliably finish tasks that use tools.
 
-Keep the top-level keys before the first table header. In TOML, keys after a `[model_providers.cairn]` header belong to that table. Codex then does not read them as top-level settings.
+## Interactive sessions don't work yet
 
-Codex sends `model` unchanged, so copy the gateway ID exactly and keep it in the profile. The `/model` picker uses the Codex catalog. Set `model_provider` and `model_providers` in the user profile because Codex ignores them in a project's `.codex/config.toml`.
-
-For a non-interactive run, use the same profile:
-
-```sh
-codex exec --profile cairn "Reply with exactly: gateway-ok"
-```
-
-## Match the context limit to the recipe
-
-Codex looks up context windows, reasoning options, and tool support by exact model name. When the gateway model ID is absent from the Codex catalog, Codex warns that it is using fallback metadata. The fallback metadata can give a context window larger than the deployed model supports. Codex then compacts the conversation too late.
-
-Set `model_context_window` to the model server's configured limit in tokens. See [Find the context limit](README.md#find-the-context-limit).
-
-Use `model_auto_compact_token_limit` to start compaction earlier if long sessions still reach the model's context limit. To give Codex full metadata for a model, point `model_catalog_json` at a catalog file built for your Codex version.
+`codex --profile cairn` opens a session, and `/status` shows your model, but every message fails with `'tool type 'namespace'' is not supported for vllm`. The interactive session always sends a tool of type `namespace`, and no setting turns it off. The gateway can't translate this tool type for the model server yet.
 
 ## Trust the certificate (HTTPS, optional)
 
-If your HTTPS stack uses a self-signed certificate, copy the root certificate as described in [Trust the certificate](README.md#trust-the-certificate-https-optional). Point `CODEX_CA_CERTIFICATE` at that file:
+If you did [Trust the certificate](README.md#trust-the-certificate-https-optional), set this before you launch Codex:
 
 ```sh
 export CODEX_CA_CERTIFICATE="$HOME/.cairn/caddy-root.crt"
 ```
 
-The file must be a PEM bundle with one or more `CERTIFICATE` blocks. Codex reads the variable only from the environment of the process that starts Codex. `SSL_CERT_FILE` works as a fallback when `CODEX_CA_CERTIFICATE` is not set.
-
-## After you deploy a different recipe
-
-List the models again and update `model` and `model_context_window` in the profile. Start a new session to load the updated profile.
+To keep it for every launch, add the line to your shell's startup file. Set it in your shell, not in the profile.
 
 ## Troubleshooting
 
-- **Codex still uses OpenAI or asks for a ChatGPT login:** Codex did not read `model_provider` from the profile. Launch with `--profile cairn`, and check the key placement rules after [Point Codex at the gateway](#point-codex-at-the-gateway). Run `codex doctor` to inspect the configuration.
-- **`404` for the endpoint:** check the hostname and API path in `base_url`. Codex appends `/responses` to reach `/api/v1/responses`.
-- **`400` naming a Responses field:** the gateway translates the request to a chat completion. The translation rejects fields with no chat equivalent: hosted tools such as `web_search` or `file_search`, tool types other than `function`, and stateful fields such as `previous_response_id` or `context_management`. Keep `web_search = "disabled"`.
-- **`invalid_model`, `model_not_found`, or `model_not_allowed`:** list the models your key can use and copy the full ID, including its provider prefix.
-- **`401` or unauthorized requests:** check that `CAIRN_API_KEY` is exported in the shell that starts Codex and that the key is valid. See [Get an API key](../../README.md#get-an-api-key).
-- **A warning about fallback model metadata:** this is expected when Codex has no catalog entry for the gateway model ID. Check that `model_context_window` matches the model server's configured limit.
-- **A TLS error naming an unknown issuer or a self-signed certificate:** Codex does not trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional).
-- **The model answers but never calls tools:** the recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
-- **The first request fails while a model cold-starts:** Codex waits five minutes for activity on a stream (`stream_idle_timeout_ms`, default `300000`). A cold model can take longer. Raise the limit in the provider table, for example `stream_idle_timeout_ms = 900000`.
+### Requests fail
 
-For the full list of settings, see [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [Advanced config](https://learn.chatgpt.com/docs/config-file/config-advanced), and [Connect to a gateway](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway). The gateway's own [Codex guide](https://github.com/mozilla-ai/otari/blob/main/docs/codex.md) covers routing and usage imports.
+#### ``Missing environment variable: `CAIRN_API_KEY`.``
+
+`CAIRN_API_KEY` isn't exported in the shell that started Codex. Export it, then run Codex again.
+
+#### `unexpected status 401 Unauthorized: {"detail":"Invalid API key"}`
+
+The key is wrong or out of date. Export the right key, then run Codex again.
+
+#### `unexpected status 404 Not Found: {"detail":"Not Found"}`
+
+Check the address in `base_url`. It must end in `/v1`, because Codex adds `/responses`.
+
+#### `'tool type '…'' is not supported for vllm`
+
+The gateway translates each request for the model server and rejects the tools it can't translate. Check that the profile keeps `web_search = "disabled"` and the `[features]`, `[agents]`, and `[tools.experimental_request_user_input]` tables.
+
+#### `Unknown or unsupported model '…'`
+
+The gateway doesn't know the model ID. Copy it exactly as `/v1/models` lists it.
+
+#### A TLS error naming an unknown issuer or a self-signed certificate
+
+Codex doesn't trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional). The file must be a PEM bundle with one or more `CERTIFICATE` blocks.
+
+#### `stream disconnected before completion: builder error`
+
+`base_url` contains a variable or isn't a full address. Write the address in full.
+
+#### `stream disconnected before completion: idle timeout waiting for SSE`
+
+The model didn't start answering within five minutes, Codex's default (`stream_idle_timeout_ms`, `300000`). Codex retries five times before it shows this error. This happens on a CPU recipe, or while the model starts. Raise the limit in the provider table, for example `stream_idle_timeout_ms = 900000`.
+
+### Settings don't take effect
+
+#### ``Error: Not logged in. Run `codex login` or set CODEX_API_KEY.``
+
+Codex didn't read the profile. Run with `--profile cairn`, and check the file name, `~/.codex/cairn.config.toml`: Codex doesn't warn about a misspelled profile. Codex ignores `model_provider` and `model_providers` in a project's `.codex/config.toml`.
+
+### During a session
+
+#### ``Model metadata for `…` not found. Defaulting to fallback metadata``
+
+Codex has no catalog entry for a gateway model ID. The fallback can assume a larger context window than your model has, so check that `model_context_window` matches your model's `context_window`. If long sessions still reach the limit, set `model_auto_compact_token_limit` to compact earlier.
+
+#### The model answers but never calls tools
+
+The recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
+
+## More information
+
+- Codex docs: [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [Advanced config](https://learn.chatgpt.com/docs/config-file/config-advanced), and [Connect to a gateway](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway).
+- The gateway's [Codex guide](https://github.com/mozilla-ai/otari/blob/main/docs/codex.md) covers routing and usage imports.
