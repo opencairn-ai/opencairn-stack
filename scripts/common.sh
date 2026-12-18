@@ -201,7 +201,7 @@ confirm() {
 
 check_stack_deployed() {
   local services
-  services=$(docker compose ps --services)
+  services=$(docker compose ps --services --all)
   [[ -n "$services" ]]
 }
 

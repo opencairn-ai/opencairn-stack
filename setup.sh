@@ -77,16 +77,16 @@ if confirm "Use HTTPS?"; then
   default_stack_port=443
 fi
 
+echo "SMTP lets the stack send email, such as user invitations"
+if confirm "Enable SMTP?"; then
+  smtp_opt=true
+  default_stack_domain=$(hostname)
+fi
+
 echo "Google SSO lets users sign in with their Google Workspace accounts"
 if confirm "Use Google SSO?"; then
   google_sso_opt=true
   default_stack_domain=localhost
-fi
-
-echo "SMTP lets the stack send email, such as user invitations"
-if confirm "Enable SMTP?"; then
-  smtp_opt=true
-  default_stack_domain=${default_stack_domain:-$(hostname)}
 fi
 
 print_section "Stack configuration"
@@ -182,8 +182,7 @@ if confirm "Send alerts to Slack?"; then
   val[SLACK_WEBHOOK_URL]="$SLACK_WEBHOOK_URL"
   [[ -z "$SLACK_WEBHOOK_URL" ]] || gf_contact_points+=("default-slack")
 fi
-echo "Provisioned contact points are not modifiable. If necessary, create new contact points."
-if $smtp_opt && confirm "Provision the email contact point to send email alerts?"; then
+if $smtp_opt && echo "Provisioned contact points are not modifiable. If necessary, create new contact points." && confirm "Provision the email contact point to send email alerts?"; then
   echo "The alert recipients. Leave empty to disable email alerts."
   prompt_visible_default ALERT_TO_EMAIL_ADDRESSES ""
   val[ALERT_TO_EMAIL_ADDRESSES]="$ALERT_TO_EMAIL_ADDRESSES"
@@ -244,13 +243,13 @@ if [[ -f "$out.bak" ]] && command -v git 1>/dev/null 2>&1 && ! git diff --no-ind
   echo ""
 fi
 
-URI_SCHEME=$(get_deploy_value URI_SCHEME)
-STACK_DOMAIN=$(get_deploy_value STACK_DOMAIN)
-STACK_DOMAIN="${STACK_DOMAIN:-localhost}"
-STACK_PORT=$(get_deploy_value STACK_PORT)
-url="$URI_SCHEME://$STACK_DOMAIN:$STACK_PORT"
-
 if $google_sso_opt; then
+  URI_SCHEME=$(get_deploy_value URI_SCHEME)
+  STACK_DOMAIN=$(get_deploy_value STACK_DOMAIN)
+  STACK_DOMAIN="${STACK_DOMAIN:-localhost}"
+  STACK_PORT=$(get_deploy_value STACK_PORT)
+  url="$URI_SCHEME://$STACK_DOMAIN:$STACK_PORT"
+
   echo "\
 In https://console.cloud.google.com/auth/clients, add these URIs under Authorized redirect URIs:
   Model gateway: $url/auth/google/callback
@@ -258,54 +257,8 @@ In https://console.cloud.google.com/auth/clients, add these URIs under Authorize
   echo ""
 fi
 
-echo "Downloading container images and model files can take several minutes"
-if check_stack_deployed; then
-  echo "WARNING: Existing OpenCairn stack will be removed and data will be lost"
-fi
-return_code=1
-if confirm "Start the OpenCairn stack?"; then
-  return_code=0
-  docker compose down -v && docker compose up -d --wait || return_code=$?
-  if [[ "$return_code" != "0" ]]; then
-    echo "\
-Failed to start the OpenCairn stack. To check the docker logs:
-  docker compose logs"
-  fi
-
-  if check_service_status model-gateway >/dev/null; then
-    model_gateway_set_metadata "$URI_SCHEME" "$STACK_DOMAIN:$STACK_PORT" || true
-    check_model_gateway_status "$URI_SCHEME" "$STACK_DOMAIN:$STACK_PORT" "$(get_deploy_value MODEL_PUBLISHER)/$(get_deploy_value MODEL_NAME)" >/dev/null || model_gateway_status=Unhealthy
-    model_gateway_status="${model_gateway_status:-Healthy}"
-  fi
-  model_gateway_status="${model_gateway_status:-Unhealthy}"
-
-  if check_service_status observability-stack >/dev/null; then
-    observability_status=Healthy
-  fi
-  observability_status="${observability_status:-Unhealthy}"
-fi
-echo "##########"
-echo ""
-
-if [[ "$return_code" != "0" ]]; then
-  echo "\
-To start the stack manually:
-  docker compose down -v && docker compose up -d --wait"
-  echo ""
-fi
-
 ## Restore stdout and close the saved descriptor
 exec 1>&3
 exec 3>&-
 
-print_model_gateway_status "$url" "${model_gateway_status:--}"
-echo ""
-
-echo "\
-# Observability
-  URL: $url/grafana
-  User: $(get_deploy_value GF_SECURITY_ADMIN_USER)
-  Password: $(unwrap_quote "$GF_SECURITY_ADMIN_PASSWORD")
-  Status: ${observability_status:--}"
-
-exit ${return_code:-0}
+"$root/start.sh"
