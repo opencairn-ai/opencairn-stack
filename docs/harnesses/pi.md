@@ -1,18 +1,10 @@
 # Pi
 
-> [!IMPORTANT]
-> Model discovery uses [pi-otari](https://github.com/mozilla-ai/pi-otari), an official extension from Mozilla AI. It needs pi 0.81.0 or later. To set up without the extension, see [Without the extension](#without-the-extension).
+Before you start, complete the [shared steps](README.md#before-you-start) and [install Pi](https://docs.pi.dev/latest/quickstart). Run `pi --version` to check that it's installed. You need Pi 0.81.0 or later.
 
-## Table of contents
+## Point Pi at the gateway
 
-1. [Add OpenCairn to Pi](#add-opencairn-to-pi)
-1. [Match the context limit to the recipe](#match-the-context-limit-to-the-recipe)
-1. [Trust the certificate (HTTPS, optional)](#trust-the-certificate-https-optional)
-1. [After you deploy a different recipe](#after-you-deploy-a-different-recipe)
-1. [Without the extension](#without-the-extension)
-1. [Troubleshooting](#troubleshooting)
-
-## Add OpenCairn to Pi
+We recommend the [pi-otari](https://github.com/mozilla-ai/pi-otari) extension from Mozilla AI, which reads the model list from the gateway. If you can't or would rather not install it, see [Without the extension](#without-the-extension).
 
 1. Install the extension:
 
@@ -20,67 +12,58 @@
    pi install npm:@mozilla-ai/pi-otari
    ```
 
-   Run `pi update npm:@mozilla-ai/pi-otari` to get a newer version.
+2. Start `pi` and run `/login otari`. Pick **Your own gateway…**, enter the value of `CAIRN_URL`, then paste your key. The extension checks the key before it saves it. It then shows `no default model is configured for provider "otari"`: step 4 selects one.
 
-1. Start `pi` and run `/login otari`. Pick **Your own gateway…**. Enter the value of `CAIRN_URL` at the prompt. The extension adds `/api/v1` when you do not include it. Then paste your key from [Export the API key](README.md#export-the-api-key) at the secret prompt. The prompt is separate from the chat, so the key never reaches the model. The extension accepts plain HTTP only for loopback addresses, so a stack on another host needs HTTPS. See [Enable HTTPS](../../README.md#enable-https-optional).
+   Pi stores the address and the key in plain text in `~/.pi/agent/auth.json`. To remove both, run `/logout` and select **Otari**.
 
-   The extension checks the key against the gateway's model list before saving it. A wrong key or URL fails at login instead of on the first request. Pi stores the key and the gateway URL in `~/.pi/agent/auth.json`, a plaintext file with user-only permissions. Keep the file out of source control and out of backups that others can read. `/logout otari` removes both.
+3. Set an output limit for your model in `~/.pi/agent/models.json`. Replace the model ID with the value from [Find the model ID and context limit](README.md#find-the-model-id-and-context-limit).
 
-   For a non-interactive session, provide the gateway and the key through the environment instead. `OTARI_BASE_URL` must include the `/api/v1` prefix:
-
-   ```sh
-   OTARI_BASE_URL="$CAIRN_URL/api/v1" OTARI_API_KEY="$CAIRN_API_KEY" pi
+   ```json
+   {
+     "providers": {
+       "otari": {
+         "modelOverrides": {
+           "openbmb/minicpm5-1b": {
+             "maxTokens": 8192
+           }
+         }
+       }
+     }
+   }
    ```
 
-   `OTARI_BASE_URL` only applies when no login is stored. A key stored with `/login otari` takes precedence over `OTARI_API_KEY`, and after a login, a change to `OTARI_BASE_URL` does nothing. To change to a different gateway, run `/login otari` again.
+   | Setting | What it does |
+   |---|---|
+   | `modelOverrides` | Settings for your model. The key is your model ID. |
+   | `maxTokens` | Caps the answer length. Keep it well below your model's `context_window`, so the prompt has room. The extension reads the context limit from the gateway. The gateway reports no output limit, so Pi assumes 16k output tokens without it. |
 
-1. Run `/scoped-models`. Search for `otari`, enable the models you want, and press Ctrl+S to save the scope.
+   After you deploy a different recipe, update the model ID and limit in `modelOverrides`, then open `/model` to refresh the list.
 
-1. Run `/model` and select an `otari` model. The status line shows `Otari → <model-id>`. Prompt as usual.
+4. Check the setup. Run `/model` and select your model: the status line should show `Otari → openbmb/minicpm5-1b`. Then send `Reply with exactly: gateway-ok`. A reply means Pi reaches the gateway. On a CPU recipe, the first reply takes about two to three minutes.
 
-The extension reads the model list from the gateway and caches it in `~/.pi/agent/models-store.json`. Pi refreshes the cache at startup, after `/login otari`, and whenever you open `/model`. `pi --list-models otari` prints the cached list without contacting the gateway.
+## Launch without logging in
 
-OpenCairn does not enable the gateway's web tools. Stop the extension from declaring them:
+Instead of `/login otari`, pass the address and key when you launch Pi. Add `/api/v1` to the address:
 
 ```sh
-export OTARI_WEB_SEARCH=off
-export OTARI_WEB_FETCH=off
+OTARI_BASE_URL="$CAIRN_URL/api/v1" OTARI_API_KEY="$CAIRN_API_KEY" pi
 ```
 
-Each request carries pi's session id in an `Otari-Conversation-Id` header, so the gateway groups the requests of one run into a single session trace in the dashboard. The gateway's own guide, [pi](https://github.com/mozilla-ai/otari/blob/main/docs/pi.md), covers the extension's other features.
-
-## Match the context limit to the recipe
-
-The extension passes the gateway's `context_window` value to pi for each model. Pi falls back to 128k context tokens and 16k output tokens for any limit the gateway does not report. Automatic compaction uses the assumed numbers. Set the real limits with a `modelOverrides` entry in `~/.pi/agent/models.json`. The key is the model ID that `/model` shows:
-
-```json
-{
-  "providers": {
-    "otari": {
-      "modelOverrides": {
-        "local:openbmb/MiniCPM5-1B": {
-          "contextWindow": 65536,
-          "maxTokens": 8192
-        }
-      }
-    }
-  }
-}
-```
-
-To read the context limit, see [Find the context limit](README.md#find-the-context-limit). Set `maxTokens` to a number that leaves room for the prompt inside that limit.
+A stored login overrides both variables. Run `/logout` and select **Otari** first.
 
 ## Trust the certificate (HTTPS, optional)
 
-For a stack with HTTPS, follow [Trust the certificate](README.md#trust-the-certificate-https-optional) in the shared steps. Pi runs on Node.js and has no background service, so the `NODE_EXTRA_CA_CERTS` export from that step applies to every request pi makes from that shell.
+If you did [Trust the certificate](README.md#trust-the-certificate-https-optional), set this before you launch Pi:
 
-## After you deploy a different recipe
+```sh
+export NODE_EXTRA_CA_CERTS="$HOME/.cairn/caddy-root.crt"
+```
 
-Open `/model` to fetch the models again. Or restart pi. Update any `modelOverrides` entries whose model ID or context limit changed.
+To keep it for every launch, add the line to your shell's startup file.
 
 ## Without the extension
 
-List the models yourself in `~/.pi/agent/models.json`. The configuration contains all model data, so the host can stay offline during setup. `id` is the ID from [Find available model ID](README.md#find-available-model-id). `baseUrl` is a literal address. Unlike `apiKey`, it does not read environment variables, so write the value of `CAIRN_URL` there, with the `/v1` suffix:
+List your model yourself in `~/.pi/agent/models.json`:
 
 ```json
 {
@@ -88,12 +71,12 @@ List the models yourself in `~/.pi/agent/models.json`. The configuration contain
   "providers": {
     "cairn": {
       "name": "Cairn",
-      "baseUrl": "<your-stack-address>/v1",
+      "baseUrl": "http://localhost:80/v1",
       "api": "openai-completions",
       "apiKey": "$CAIRN_API_KEY",
       "models": [
         {
-          "id": "local:openbmb/MiniCPM5-1B",
+          "id": "openbmb/minicpm5-1b",
           "name": "MiniCPM5 1B",
           "reasoning": true,
           "input": ["text"],
@@ -106,25 +89,62 @@ List the models yourself in `~/.pi/agent/models.json`. The configuration contain
 }
 ```
 
-Pi sends the resolved key as `Authorization: Bearer`. Start a session on the model:
+`id` is your model ID. `baseUrl` is the gateway address with `/v1`. Write it in full: Pi doesn't read variables there, unlike in `apiKey`. `contextWindow` is your model's `context_window`. Set `maxTokens` as in step 3 of [Point Pi at the gateway](#point-pi-at-the-gateway).
+
+Start a session on the model:
 
 ```sh
-pi --provider cairn --model local:openbmb/MiniCPM5-1B
+pi --provider cairn --model openbmb/minicpm5-1b
 ```
 
-`/model` re-reads the file every time you open it. Add one model entry for each model your key can use. Set `contextWindow` as in [Find the context limit](README.md#find-the-context-limit), and `maxTokens` to a number that leaves room for the prompt inside it. Update the entries when you deploy a different recipe. Without the extension, requests carry no session id, so the gateway does not group the requests of one run into a single session trace.
+Without the extension, the gateway doesn't group a run's requests into one session trace.
 
 ## Troubleshooting
 
-- **"pi-otari requires Pi 0.81.0 or newer":** run `pi update`, then restart pi.
-- **No `otari` models in `/model`:** run `/scoped-models`, search for `otari`, enable models, and press Ctrl+S. If the scope lists no models, set `OTARI_MODELS` to one or more model IDs before starting pi.
-- **Discovery returns `404`:** `OTARI_BASE_URL` has no API prefix, or has the prefix two times. Use `$CAIRN_URL/api/v1`. The extension's warning names the exact URL to set.
-- **`401` or `403`:** the gateway rejected the key. A key stored with `/login otari` takes precedence over `OTARI_API_KEY`. Run `/logout otari` to fall back to the environment variable. Or log in again with a new key from [Get an API key](../../README.md#get-an-api-key).
-- **A remote stack on plain HTTP is rejected:** the extension accepts HTTP only for loopback addresses. Enable HTTPS on the stack. See [Enable HTTPS](../../README.md#enable-https-optional).
-- **`self signed certificate in certificate chain` or another `CERT_` error:** pi does not trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional).
-- **"Otari refused its web search tool" or "web fetch tool":** OpenCairn does not enable these tools. Set `OTARI_WEB_SEARCH=off` and `OTARI_WEB_FETCH=off`.
-- **`400 status code (no body)` on a prompt:** the gateway rejected the request. The gateway sends its reason in a `detail` field, but pi does not display it. A direct `curl` to `$CAIRN_URL/v1/chat/completions` shows the reason.
-- **The model answers but never calls tools:** the recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
-- **A model that no longer exists still shows in `/model`, or a new model is missing:** the list is a cache. Open `/model` to refresh it.
+### Requests fail
 
-For the full list of settings, see [Models](https://docs.pi.dev/latest/models), [Models configuration](https://docs.pi.dev/latest/models-configuration), and [Compaction](https://docs.pi.dev/latest/compaction). The [pi-otari README](https://github.com/mozilla-ai/pi-otari#readme) covers every extension variable and error.
+#### `rejected the API key (HTTP 401)` or `model discovery returned HTTP 401`
+
+The gateway rejected the key. A key stored with `/login otari` overrides `OTARI_API_KEY`. Run `/login otari` again with a new key from [Get an API key](../../README.md#get-an-api-key), or run `/logout` and select **Otari** to use the variable.
+
+#### `OTARI_BASE_URL must include the API prefix`
+
+Add `/api/v1` to the address: use `$CAIRN_URL/api/v1`.
+
+#### `Otari model discovery returned HTTP 404`
+
+`OTARI_BASE_URL` has the API prefix twice. Use `$CAIRN_URL/api/v1`.
+
+#### `OTARI_BASE_URL must use HTTPS; HTTP is allowed only for loopback hosts`
+
+The extension accepts plain HTTP only for loopback addresses. Enable HTTPS on the stack. See [Enable HTTPS](../../README.md#enable-https-optional).
+
+#### `self signed certificate in certificate chain` or another `CERT_` error
+
+Pi doesn't trust the certificate authority of your HTTPS stack. See [Trust the certificate](#trust-the-certificate-https-optional).
+
+#### `400` on a prompt
+
+The gateway rejected the request. The `detail` field of the message gives the reason.
+
+### Settings don't take effect
+
+#### `pi-otari requires Pi 0.81.0 or newer`
+
+Run `pi update`, then restart Pi.
+
+#### A removed model still shows in `/model`, or a new one is missing
+
+The list is a cache. Open `/model` to refresh it.
+
+### During a session
+
+#### The model answers but never calls tools
+
+The recipe must enable tool calls in the model server. Check `model-server-config.yaml` in the deployed recipe for a tool-call parser.
+
+## More information
+
+- Pi docs: [Models](https://docs.pi.dev/latest/models), [Models configuration](https://docs.pi.dev/latest/models-configuration), and [Compaction](https://docs.pi.dev/latest/compaction).
+- The [pi-otari README](https://github.com/mozilla-ai/pi-otari#readme) covers every extension variable and error.
+- The gateway's [Pi guide](https://github.com/mozilla-ai/otari/blob/main/docs/pi.md) covers session traces and the extension's other features.

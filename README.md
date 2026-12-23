@@ -57,7 +57,12 @@ The stack does not automatically obtain or renew public certificates. To renew, 
 docker compose exec reverse-proxy caddy reload --config /etc/caddy/Caddyfile --force
 ```
 
-**Use a self-signed certificate.** If you do not give setup a certificate, the stack issues a self-signed certificate from its own local CA. Copy only the root certificate. Use a trusted channel to send it to clients:
+**Use a self-signed certificate.** If you do not give setup a certificate, the stack issues a self-signed certificate from its own local CA.
+
+> [!WARNING]
+> A self-signed certificate is for local tests on a machine you control. Send the certificate only over a trusted channel. If more than one person uses the stack, or the stack stays up after the test, use a certificate from your organization's certificate authority.
+
+Copy the root certificate:
 
 ```sh
 docker compose cp reverse-proxy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
